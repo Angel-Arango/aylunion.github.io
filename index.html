@@ -147,9 +147,9 @@ grp('Viajes de salida ya registrados',function(m){return m.k==='out';});
 grp('Viajes de entrada',function(m){return m.k==='in';});}
 return gs;}
 function tripBind(inp,box,k,onSet,getPid){
-function draw(){var v=nk(inp.value),cur=inp.value.trim(),h='';
-tripGroups(k,getPid?getPid():'').forEach(function(g){var l=g.i.filter(function(x){return x.v!==cur&&(!v||nk(x.v).indexOf(v)>-1);}).slice(0,10);
-if(l.length)h+='<div class="mut" style="margin-top:8px">'+g.t+':</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">'+l.map(function(x){return '<button type="button" class="btn sec" data-tv="'+esc(x.v)+'" style="width:auto;margin:0;padding:6px 12px;font-size:14px">'+esc(x.v)+(x.q!=null?' <span class="mut">('+x.q+')</span>':'')+'</button>';}).join('')+'</div>';});
+function draw(){var cur=inp.value.trim(),v=nk(cur),h='';var ex=false;tripGroups(k,getPid?getPid():'').forEach(function(g){g.i.forEach(function(x){if(x.v===cur)ex=true;});});if(ex)v='';
+tripGroups(k,getPid?getPid():'').forEach(function(g){var l=g.i.filter(function(x){return !v||nk(x.v).indexOf(v)>-1;}).slice(0,12);
+if(l.length)h+='<div class="mut" style="margin-top:8px">'+g.t+':</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">'+l.map(function(x){return '<button type="button" class="btn '+(x.v===cur?'ok':'sec')+'" data-tv="'+esc(x.v)+'" style="width:auto;margin:0;padding:6px 12px;font-size:14px">'+esc(x.v)+(x.q!=null?' <span class="mut">('+x.q+')</span>':'')+'</button>';}).join('')+'</div>';});
 box.innerHTML=h?'<div class="mut" style="margin-top:6px">Toca un viaje para elegirlo, o escribe para filtrar.</div>'+h:'';}
 inp.addEventListener('input',draw);
 box.onclick=function(e){var b=e.target.closest('[data-tv]');if(b){inp.value=b.dataset.tv;if(onSet)onSet(inp.value);draw();}};
@@ -166,7 +166,7 @@ $('#v').innerHTML='<div class="card">'+(isA()?'<div class="seg"><button data-k="
 +'<button class="btn '+(tipo==='in'?'ok':'no')+'" id="reg">Registrar '+(tipo==='in'?'entrada':'salida')+'</button>'+mbox()+'</div>';
 var sg=document.querySelector('.seg');if(sg)sg.onclick=function(e){var b=e.target.closest('button');if(b){tipo=b.dataset.k;msg='';vMov();}};
 var td=function(){};
-ppBind('mp',function(){return MSEL;},function(v){MSEL=v;td();},function(){$('#mq').focus();});
+ppBind('mp',function(){return MSEL;},function(v){MSEL=v;if(tipo==='out'&&v){var g=tripGroups('out',v)[0];if(g&&g.t.indexOf('donde llegó')>-1){var cu=$('#mv').value.trim(),ok=g.i.some(function(x){return x.v===cu;});if(g.i.length===1){$('#mv').value=g.i[0].v;MV=g.i[0].v;}else if(!ok){$('#mv').value='';MV='';}}}td();},function(){$('#mq').focus();});
 $('#mv').oninput=function(){MV=this.value.trim().slice(0,40);};
 td=tripBind($('#mv'),$('#mvb'),tipo,function(v){MV=v.trim().slice(0,40);},function(){return MSEL;});
 if(FOCP){FOCP=false;var si=$('#mps');if(si)si.focus();}
