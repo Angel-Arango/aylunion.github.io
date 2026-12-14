@@ -62,3 +62,7 @@ Un respaldo se restaura en Admin.
 - Las contraseñas están cifradas (hash), pero la seguridad local es limitada: quien tenga acceso al dispositivo
   desbloqueado puede manipular los datos del navegador.
 - Con varios dispositivos, cada uno lleva su propio inventario; se consolidan con los Excel exportados.
+
+## Salidas del checador y productos nuevos en viajes
+- **Checador y salidas:** en Movimiento y en Viajes, el checador puede registrar entradas y salidas. Sus salidas quedan **verificadas al momento** y descuentan del inventario sin pasar por el administrador. Las salidas del vendedor siguen quedando por verificar.
+- **Producto que no existe (pestaña Viajes, entradas):** botón «El producto no existe: registrarlo como nuevo» (nombre, código opcional, unidad y cantidad). Si lo registra un checador, el producto queda **pendiente de alta** (etiqueta 🆕 en Existencias y en Verificar) y la entrada queda en espera. El administrador lo verifica y, al dar de alta la entrada, el producto queda aprobado. Si la entrada se rechaza y no hay más movimientos, el producto nuevo se descarta. Si el producto ya existe (mismo nombre o código), se usa el existente.

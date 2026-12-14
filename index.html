@@ -57,7 +57,7 @@ function lg(a,d){S.log.push({t:Date.now(),u:U?U.u:'',a:a,d:d||''});if(S.log.leng
 function prod(pid){return S.p.find(function(x){return x.id===pid;});}
 function pn(pid){var p=prod(pid);return p?p.n:'(eliminado)';}
 var RN={admin:'Administrador',checador:'Checador',vendedor:'Vendedor'};
-function isA(){return U&&U.role==='admin';}function canIn(){return U&&U.role!=='vendedor';}function canOut(){return U&&U.role!=='checador';}function canVer(){return U&&U.role!=='vendedor';}
+function isA(){return U&&U.role==='admin';}function canIn(){return U&&U.role!=='vendedor';}function canOut(){return !!U;}function canBoth(){return U&&(U.role==='admin'||U.role==='checador');}function stF(k,q,t){if(k==='in')return{st:'esp'};if(U.role==='checador')return{st:'ver',vq:q,vu:U.u,vt:t,vn:''};return{st:'reg'};}function canVer(){return U&&U.role!=='vendedor';}
 /* ---- cálculo de existencias: las entradas cuentan solo cuando el admin las da de alta ---- */
 function eff(m){return m.k==='out'||m.st==='alta';}
 function te(m){return m.k==='in'?(m.ta||m.t):m.t;}
@@ -99,7 +99,7 @@ else{fails++;if(fails>=5){lockUntil=Date.now()+30000;fails=0;}msg='Usuario o con
 /* ---- existencias ---- */
 function fillList(){var l=S.p.filter(function(p){return (p.n+' '+p.c).toLowerCase().indexOf(q.toLowerCase())>-1;});
 $('#lst').innerHTML=l.length?l.map(function(p){var s=stock(p.id),w=espera(p.id),lo=s<=p.min;
-return '<div class="card row" '+(isA()?'data-p="'+esc(p.id)+'" style="cursor:pointer"':'')+'><div><b>'+esc(p.n)+'</b><div class="mut">'+esc(p.c||'Sin código')+' · '+esc(p.u)+' · mín. '+p.min+'</div>'+(w?'<span class="tag">⏳ +'+w+' en espera de alta</span>':'')+'</div><div class="stock '+(lo?'low':'')+'">'+s+(lo?' ⚠️':'')+'</div></div>';}).join(''):'<div class="card mut">No hay productos que mostrar.</div>';}
+return '<div class="card row" '+(isA()?'data-p="'+esc(p.id)+'" style="cursor:pointer"':'')+'><div><b>'+esc(p.n)+'</b><div class="mut">'+esc(p.c||'Sin código')+' · '+esc(p.u)+' · mín. '+p.min+'</div>'+(p.pend?'<span class="tag">🆕 Producto nuevo, pendiente de alta</span> ':'')+(w?'<span class="tag">⏳ +'+w+' en espera de alta</span>':'')+'</div><div class="stock '+(lo?'low':'')+'">'+s+(lo?' ⚠️':'')+'</div></div>';}).join(''):'<div class="card mut">No hay productos que mostrar.</div>';}
 function vInv(){var e=editP&&prod(editP),f=e||{n:'',c:'',u:'pza',min:0};
 $('#v').innerHTML='<div class="card"><input id="q" placeholder="Buscar producto o código" value="'+esc(q)+'"></div><div id="lst"></div>'
 +(isA()?'<div class="card"><b>'+(e?'Editar producto':'Nuevo producto')+'</b><label>Nombre</label><input id="pn" value="'+esc(f.n)+'"><div class="grid"><div><label>Código</label><input id="pc" value="'+esc(f.c)+'"></div><div><label>Unidad</label><input id="pu" value="'+esc(f.u)+'"></div></div>'
@@ -156,9 +156,9 @@ box.onclick=function(e){var b=e.target.closest('[data-tv]');if(b){inp.value=b.da
 draw();return draw;}
 function vMov(){
 if(!S.p.length){$('#v').innerHTML='<div class="card mut">Aún no hay productos. El administrador debe darlos de alta.</div>';return;}
-if(!isA())tipo=canIn()?'in':'out';
-$('#v').innerHTML='<div class="card">'+(isA()?'<div class="seg"><button data-k="in" class="'+(tipo==='in'?'ein':'')+'">＋ Entrada</button><button data-k="out" class="'+(tipo==='out'?'eout':'')+'">－ Salida</button></div>':'<b>'+(tipo==='in'?'Registrar entrada':'Registrar salida')+'</b>')
-+(tipo==='in'?'<div class="mut" style="margin-top:8px">La entrada queda en espera: no suma al inventario hasta que se verifique y el administrador la dé de alta.</div>':'')
+if(!canBoth())tipo=canIn()?'in':'out';
+$('#v').innerHTML='<div class="card">'+(canBoth()?'<div class="seg"><button data-k="in" class="'+(tipo==='in'?'ein':'')+'">＋ Entrada</button><button data-k="out" class="'+(tipo==='out'?'eout':'')+'">－ Salida</button></div>':'<b>'+(tipo==='in'?'Registrar entrada':'Registrar salida')+'</b>')
++(tipo==='in'?'<div class="mut" style="margin-top:8px">La entrada queda en espera: no suma al inventario hasta que se verifique y el administrador la dé de alta.</div>':(U.role==='checador'?'<div class="mut" style="margin-top:8px">Como checador, tu salida queda verificada y descuenta del inventario al momento.</div>':''))
 +'<label>Producto</label><div id="mpbox"></div>'
 +'<label>Cantidad</label><input id="mq" type="number" inputmode="decimal" min="0" step="any" placeholder="0">'
 +'<label>Número de viaje (opcional)</label><input id="mv" autocapitalize="characters" autocomplete="off" value="'+esc(MV)+'" placeholder="Ej. V-1042"><div id="mvb"></div>'
@@ -173,23 +173,24 @@ if(FOCP){FOCP=false;var si=$('#mps');if(si)si.focus();}
 $('#reg').onclick=function(){var pid=MSEL,c=+$('#mq').value;if(!pid||!prod(pid)){msg='Elige un producto: escribe su nombre o código y tócalo en la lista.';return vMov();}
 if(!(c>0)){msg='Indica una cantidad mayor a 0.';return vMov();}
 if(tipo==='out'&&c>stock(pid)){msg='No hay suficiente existencia: el sistema marca '+stock(pid)+'.';return vMov();}
-S.m.push({id:id(),p:pid,k:tipo,q:c,t:Date.now(),n:$('#mn').value.trim(),u:U.u,dv:S.dev,vj:MV,st:tipo==='in'?'esp':'reg'});
+var t0=Date.now();S.m.push(Object.assign({id:id(),p:pid,k:tipo,q:c,t:t0,n:$('#mn').value.trim(),u:U.u,dv:S.dev,vj:MV},stF(tipo,c,t0)));
 lg('registró '+(tipo==='in'?'entrada':'salida'),pn(pid)+' x'+c);save();
-msg=(tipo==='in'?'Entrada registrada en espera ✓ (':'Salida registrada ✓ (')+c+' · '+pn(pid)+(MV?' · viaje '+MV:'')+')';MSEL='';FOCP=true;vMov();};}
+msg=(tipo==='in'?'Entrada registrada en espera ✓ (':(U.role==='checador'?'Salida registrada y verificada ✓ (':'Salida registrada ✓ ('))+c+' · '+pn(pid)+(MV?' · viaje '+MV:'')+')';MSEL='';FOCP=true;vMov();};}
 /* ---- viajes ---- */
 var VS='',VOPEN={};
 function vVia(){
 if(!VJ)VJ={tipo:canIn()?'in':'out',num:'',nota:'',lines:[],sel:''};
-if(!isA())VJ.tipo=canIn()?'in':'out';
+if(!canBoth())VJ.tipo=canIn()?'in':'out';
 var tp=VJ.tipo,dup=VJ.num&&S.m.some(function(m){return m.vj===VJ.num&&m.k===tp;});
 var h='<div id="box"><div class="card"><b>Registrar viaje</b>'
-+(isA()?'<div class="seg" style="margin-top:8px"><button data-k="in" class="'+(tp==='in'?'ein':'')+'">＋ Entrada</button><button data-k="out" class="'+(tp==='out'?'eout':'')+'">－ Salida</button></div>':'<div class="mut">'+(tp==='in'?'Viaje de entrada: el producto llega al almacén.':'Viaje de salida: el producto sale del almacén.')+'</div>')
-+(tp==='in'?'<div class="mut" style="margin-top:6px">Las entradas quedan en espera hasta que el administrador las dé de alta.</div>':'')
++(canBoth()?'<div class="seg" style="margin-top:8px"><button data-k="in" class="'+(tp==='in'?'ein':'')+'">＋ Entrada</button><button data-k="out" class="'+(tp==='out'?'eout':'')+'">－ Salida</button></div>':'<div class="mut">'+(tp==='in'?'Viaje de entrada: el producto llega al almacén.':'Viaje de salida: el producto sale del almacén.')+'</div>')
++(tp==='in'?'<div class="mut" style="margin-top:6px">Las entradas quedan en espera hasta que el administrador las dé de alta.</div>':(U.role==='checador'?'<div class="mut" style="margin-top:6px">Como checador, tus salidas quedan verificadas al momento.</div>':''))
 +'<label>Número de viaje</label><input id="vn" value="'+esc(VJ.num)+'" autocapitalize="characters" autocomplete="off" placeholder="Ej. V-1042"><div id="vnb"></div>'
 +'<div id="vdup" class="mut">'+(dup?'Ya existe un viaje '+esc(VJ.num)+' de este tipo: se agregarán más productos a ese viaje.':'')+'</div>'
 +'<label>Nota del viaje (proveedor, cliente, transportista…)</label><input id="vt" value="'+esc(VJ.nota)+'">'
 +(S.p.length?'<label>Producto</label><div id="vpbox"></div><label>Cantidad</label><input id="vq" type="number" inputmode="decimal" min="0" step="any" placeholder="0"><button class="btn sec" id="vadd">＋ Agregar producto al viaje</button>':'<div class="mut">Aún no hay productos. El administrador debe darlos de alta.</div>')
-+VJ.lines.map(function(l,i){var p=prod(l.p)||{u:''};return '<div class="row" style="padding:8px 0;border-top:1px solid var(--bd)"><div><b>'+esc(pn(l.p))+'</b><div class="mut">'+l.q+' '+esc(p.u)+'</div></div><button class="btn sec" style="width:auto;margin:0;padding:8px 14px" data-rm="'+i+'">Quitar</button></div>';}).join('')
++(tp==='in'&&canIn()?'<button class="btn sec" id="vnw">'+(VJ.nw?'− Cerrar producto nuevo':'🆕 El producto no existe: registrarlo como nuevo')+'</button>'+(VJ.nw?'<div class="card" style="margin:8px 0"><div class="mut">'+(isA()?'Se creará el producto en el catálogo.':'Quedará como producto nuevo pendiente: el administrador lo verificará y lo dará de alta junto con la entrada.')+'</div><label>Nombre del producto nuevo</label><input id="nn" autocomplete="off" value="'+esc(VJ.nn||'')+'"><div class="grid"><div><label>Código (opcional)</label><input id="nc" autocomplete="off" value="'+esc(VJ.nc||'')+'"></div><div><label>Unidad</label><input id="nu" autocomplete="off" placeholder="pza" value="'+esc(VJ.nu||'')+'"></div></div><label>Cantidad</label><input id="nq" type="number" inputmode="decimal" min="0" step="any" placeholder="0" value="'+esc(VJ.nq||'')+'"><button class="btn sec" id="nadd">＋ Agregar producto nuevo al viaje</button></div>':''):'')
++VJ.lines.map(function(l,i){var p=l.np||prod(l.p)||{u:''};return '<div class="row" style="padding:8px 0;border-top:1px solid var(--bd)"><div><b>'+esc(l.np?l.np.n:pn(l.p))+'</b>'+(l.np?' <span class="tag">🆕 nuevo</span>':'')+'<div class="mut">'+l.q+' '+esc(p.u)+'</div></div><button class="btn sec" style="width:auto;margin:0;padding:8px 14px" data-rm="'+i+'">Quitar</button></div>';}).join('')
 +(VJ.lines.length?'<button class="btn '+(tp==='in'?'ok':'no')+'" id="vreg">Registrar viaje ('+VJ.lines.length+' producto'+(VJ.lines.length>1?'s':'')+')</button>':'')+mbox()+'</div>';
 var all=canVer(),ms=S.m.filter(function(m){return m.vj&&(all||m.u===U.u)&&(!VS||nk(m.vj).indexOf(nk(VS))>-1);}).sort(function(a,b){return b.t-a.t;}),g={},ord=[];
 ms.forEach(function(m){var k=m.vj+'|'+m.k;if(!g[k]){g[k]={v:m.vj,k:m.k,t:m.t,ms:[]};ord.push(k);}g[k].ms.push(m);});
@@ -199,7 +200,7 @@ return '<div class="card" data-g="'+esc(k)+'" style="cursor:pointer"><div class=
 +'<div class="mut" style="margin-top:4px">'+Object.keys(c).map(function(t){return c[t]+'× '+esc(t);}).join(' · ')+'</div>'
 +(VOPEN[k]?x.ms.map(function(m){var p=prod(m.p)||{u:''};return '<div class="row" style="padding:6px 0;border-top:1px solid var(--bd)"><div>'+esc(pn(m.p))+'<div class="mut">'+esc(m.u)+(m.n?' · '+esc(m.n):'')+'</div></div><b>'+m.q+' '+esc(p.u)+'</b></div>';}).join(''):'')+'</div>';}).join(''):'<div class="card mut">Aún no hay viajes registrados.</div>';
 h+='</div>';$('#v').innerHTML=h;
-function keep(){VJ.num=$('#vn').value.trim().slice(0,40);VJ.nota=$('#vt').value.trim();}
+function keep(){VJ.num=$('#vn').value.trim().slice(0,40);VJ.nota=$('#vt').value.trim();if($('#nn')){VJ.nn=$('#nn').value;VJ.nc=$('#nc').value;VJ.nu=$('#nu').value;VJ.nq=$('#nq').value;}}
 function updDup(){var d=$('#vdup');if(d)d.textContent=VJ.num&&S.m.some(function(m){return m.vj===VJ.num&&m.k===tp;})?'Ya existe un viaje '+VJ.num+' de este tipo: se agregarán más productos a ese viaje.':'';}
 $('#vn').oninput=function(){VJ.num=this.value.trim().slice(0,40);updDup();};
 tripBind($('#vn'),$('#vnb'),tp,function(v){VJ.num=v.trim().slice(0,40);updDup();var i=$('#vps');if(i)i.focus();});
@@ -209,18 +210,26 @@ $('#vs').oninput=function(e){VS=e.target.value;var pos=e.target.selectionStart;v
 function need(pid,extra){var s=extra;VJ.lines.forEach(function(l){if(l.p===pid)s+=l.q;});return s;}
 $('#box').onclick=function(e){var b=e.target.closest('button');
 if(b&&b.dataset.k&&b.closest('.seg')){keep();VJ.tipo=b.dataset.k;VJ.lines=[];msg='';return vVia();}
+if(b&&b.id==='vnw'){keep();VJ.nw=!VJ.nw;msg='';return vVia();}
+if(b&&b.id==='nadd'){keep();var nn=(VJ.nn||'').trim().slice(0,80),nc=(VJ.nc||'').trim().slice(0,40),nu=(VJ.nu||'').trim().slice(0,12)||'pza',nq=+VJ.nq;
+if(!nn){msg='Escribe el nombre del producto nuevo.';return vVia();}if(!(nq>0)){msg='Indica una cantidad mayor a 0.';return vVia();}
+var ex=S.p.find(function(x){return nk(x.n)===nk(nn)||(nc&&x.c&&nk(x.c)===nk(nc));});
+if(ex){var l0=VJ.lines.find(function(x){return x.p===ex.id;});if(l0)l0.q+=nq;else VJ.lines.push({p:ex.id,q:nq});msg='Ese producto ya existe ('+ex.n+'): se agregó el existente, no uno nuevo.';}
+else{var l1=VJ.lines.find(function(x){return x.np&&nk(x.np.n)===nk(nn);});if(l1)l1.q+=nq;else VJ.lines.push({p:'',np:{n:nn,c:nc,u:nu},q:nq});msg='';}
+VJ.nn='';VJ.nc='';VJ.nu='';VJ.nq='';return vVia();}
 if(b&&b.dataset.rm){keep();VJ.lines.splice(+b.dataset.rm,1);msg='';return vVia();}
 if(b&&b.id==='vadd'){keep();var pid=VJ.sel,c=+$('#vq').value;if(!pid||!prod(pid)){msg='Elige un producto: escribe su nombre o código y tócalo en la lista.';return vVia();}if(!(c>0)){msg='Indica una cantidad mayor a 0.';return vVia();}
 if(tp==='out'&&need(pid,c)>stock(pid)){msg='No hay suficiente existencia de '+pn(pid)+': el sistema marca '+stock(pid)+'.';return vVia();}
 var l=VJ.lines.find(function(x){return x.p===pid;});if(l)l.q+=c;else VJ.lines.push({p:pid,q:c});VJ.sel='';FOCP=true;msg='';return vVia();}
 if(b&&b.id==='vreg'){keep();if(!VJ.num){msg='Escribe el número de viaje.';return vVia();}
 for(var i=0;i<VJ.lines.length;i++){if(tp==='out'&&VJ.lines[i].q>stock(VJ.lines[i].p)){msg='No hay suficiente existencia de '+pn(VJ.lines[i].p)+'.';return vVia();}}
-var n=VJ.lines.length,num=VJ.num;VJ.lines.forEach(function(l){S.m.push({id:id(),p:l.p,k:tp,q:l.q,t:Date.now(),n:VJ.nota,u:U.u,dv:S.dev,vj:num,st:tp==='in'?'esp':'reg'});});
+VJ.lines.forEach(function(l){if(l.np){var ex=S.p.find(function(x){return nk(x.n)===nk(l.np.n)||(l.np.c&&x.c&&nk(x.c)===nk(l.np.c));});if(!ex){ex={id:id(),n:l.np.n,c:l.np.c,u:l.np.u,min:0};if(!isA())ex.pend=true;S.p.push(ex);lg('creó producto'+(ex.pend?' (pendiente de alta)':''),ex.n);}l.p=ex.id;}});
+var n=VJ.lines.length,num=VJ.num,np=VJ.lines.filter(function(l){var q=prod(l.p);return q&&q.pend;}).length;VJ.lines.forEach(function(l){var t0=Date.now();S.m.push(Object.assign({id:id(),p:l.p,k:tp,q:l.q,t:t0,n:VJ.nota,u:U.u,dv:S.dev,vj:num},stF(tp,l.q,t0)));});
 lg('registró viaje '+num,(tp==='in'?'entrada':'salida')+' · '+n+' producto(s)');save();
-msg='Viaje '+num+' registrado ✓ ('+n+' producto'+(n>1?'s':'')+')'+(tp==='in'?'. Quedó en espera de verificación.':'.');VJ={tipo:tp,num:'',nota:'',lines:[],sel:''};return vVia();}
+msg='Viaje '+num+' registrado ✓ ('+n+' producto'+(n>1?'s':'')+')'+(tp==='in'?'. Quedó en espera de verificación'+(np?' (incluye '+np+' producto'+(np>1?'s':'')+' nuevo'+(np>1?'s':'')+' pendiente'+(np>1?'s':'')+' de alta)':'')+'.':(U.role==='checador'?'. Salida verificada.':'.'));VJ={tipo:tp,num:'',nota:'',lines:[],sel:''};return vVia();}
 var c=e.target.closest('[data-g]');if(c&&!e.target.closest('input')){VOPEN[c.dataset.g]=!VOPEN[c.dataset.g];var y=window.scrollY;vVia();window.scrollTo(0,y);}};}
 /* ---- verificar / dar de alta ---- */
-function vcard(m,btns,qlabel){return '<div class="card" data-id="'+esc(m.id)+'"><div class="row"><div><b>'+esc(pn(m.p))+'</b><div class="mut">'+(m.k==='in'?'Entrada':'Salida')+' de '+m.q+' · '+esc(m.u)+' · '+fh(m.t)+(m.vj?' · Viaje '+esc(m.vj):'')+(m.n?' · '+esc(m.n):'')+'</div>'
+function vcard(m,btns,qlabel){var pp=prod(m.p);return '<div class="card" data-id="'+esc(m.id)+'"><div class="row"><div><b>'+esc(pn(m.p))+'</b>'+(pp&&pp.pend?' <span class="tag">🆕 Producto nuevo, pendiente de alta'+(pp.c?' · código '+esc(pp.c):'')+' · '+esc(pp.u)+'</span>':'')+'<div class="mut">'+(m.k==='in'?'Entrada':'Salida')+' de '+m.q+' · '+esc(m.u)+' · '+fh(m.t)+(m.vj?' · Viaje '+esc(m.vj):'')+(m.n?' · '+esc(m.n):'')+'</div>'
 +(m.st==='ver'?'<div class="mut">Verificó '+esc(m.vu)+' ('+fh(m.vt)+'): '+m.vq+(m.vq!==m.q?' ⚠️ difiere de '+m.q:' ✔')+(m.vn?' · '+esc(m.vn):'')+'</div>':'')+'</div></div>'
 +(btns?'<div class="grid"><div><label>'+qlabel+'</label><input data-f="q" type="number" inputmode="decimal" min="0" step="any" value="'+(m.st==='ver'?m.vq:m.q)+'"></div><div><label>Nota</label><input data-f="n"></div></div>'+btns:'')+'</div>';}
 function vVer(){
@@ -231,10 +240,10 @@ h+='<h2>Salidas por verificar ('+o.length+')</h2>'+(o.length?o.map(function(m){r
 $('#v').innerHTML=h;
 $('#box').onclick=function(e){var b=e.target.closest('button[data-a]');if(!b)return;var c=b.closest('.card'),m=S.m.find(function(x){return x.id===c.dataset.id;});if(!m)return;
 var qv=+c.querySelector('[data-f=q]').value,nv=c.querySelector('[data-f=n]').value.trim(),a=b.dataset.a,now=Date.now();
-if(a==='rech'){if(!nv){msg='Escribe el motivo del rechazo en la nota.';return vVer();}m.st='rech';m.rn=nv;m.au=U.u;m.ta=now;lg('rechazó entrada',pn(m.p)+' x'+m.q+' · '+nv);save();msg='Entrada rechazada.';return vVer();}
+if(a==='rech'){if(!nv){msg='Escribe el motivo del rechazo en la nota.';return vVer();}m.st='rech';m.rn=nv;m.au=U.u;m.ta=now;var rp=prod(m.p);if(rp&&rp.pend&&!S.m.some(function(x){return x!==m&&x.p===rp.id&&x.st!=='rech';})){S.p=S.p.filter(function(x){return x!==rp;});lg('descartó producto nuevo',rp.n);}lg('rechazó entrada',pn(m.p)+' x'+m.q+' · '+nv);save();msg='Entrada rechazada.';return vVer();}
 if(!(qv>0)){msg='Indica una cantidad mayor a 0.';return vVer();}
 if(a==='vin'||a==='vout'){m.vq=qv;m.vn=nv;m.vu=U.u;m.vt=now;m.st='ver';lg('verificó '+(m.k==='in'?'entrada':'salida'),pn(m.p)+' '+qv+(qv!==m.q?' (registrada '+m.q+')':''));save();msg='Verificada ✓'+(qv!==m.q?' — con diferencia, se avisa al administrador.':'');return vVer();}
-if(a==='alta'){if(m.st==='esp'){m.vq=qv;m.vn=nv;m.vu=U.u;m.vt=now;}if(m.q0==null)m.q0=m.q;m.q=qv;m.st='alta';m.au=U.u;m.ta=now;lg('dio de alta entrada',pn(m.p)+' x'+qv+(qv!==m.q0?' (registrada '+m.q0+')':''));save();msg='Dada de alta ✓ El inventario ya la incluye.';return vVer();}};}
+if(a==='alta'){if(m.st==='esp'){m.vq=qv;m.vn=nv;m.vu=U.u;m.vt=now;}if(m.q0==null)m.q0=m.q;m.q=qv;m.st='alta';m.au=U.u;m.ta=now;var ap=prod(m.p);if(ap&&ap.pend){delete ap.pend;lg('dio de alta producto nuevo',ap.n);}lg('dio de alta entrada',pn(m.p)+' x'+qv+(qv!==m.q0?' (registrada '+m.q0+')':''));save();msg='Dada de alta ✓ El inventario ya la incluye.';return vVer();}};}
 /* ---- historial (el admin edita) ---- */
 function vHis(){
 var all=canVer(),l=S.m.filter(function(m){return all||m.u===U.u;}).sort(function(a,b){return b.t-a.t;}).slice(0,100),em=editM&&S.m.find(function(x){return x.id===editM;}),h='';
@@ -278,7 +287,7 @@ function vAdm(){var u=eU||{u:'',role:'vendedor',active:true};
 $('#v').innerHTML='<div id="box"><div class="card"><b>Usuarios</b>'+S.users.map(function(x){return '<div class="row" style="padding:8px 0;border-top:1px solid var(--bd)"><div><b>'+esc(x.u)+'</b><div class="mut">'+RN[x.role]+(x.active?'':' · inactivo')+'</div></div><button class="btn sec" style="width:auto;margin:0;padding:8px 14px" data-u="'+esc(x.id)+'">Editar</button></div>';}).join('')+'</div>'
 +'<div class="card"><b>'+(eU?'Editar usuario':'Nuevo usuario')+'</b><label>Usuario</label><input id="au" value="'+esc(u.u)+'" autocapitalize="off"><label>Contraseña'+(eU?' (vacía = no cambiar)':' (mín. 6)')+'</label><input id="ap" type="text" autocomplete="off">'
 +'<div class="grid"><div><label>Nivel</label><select id="ar">'+['vendedor','checador','admin'].map(function(r){return '<option value="'+r+'"'+(u.role===r?' selected':'')+'>'+RN[r]+'</option>';}).join('')+'</select></div><div><label>Estado</label><select id="aa"><option value="1"'+(u.active?' selected':'')+'>Activo</option><option value="0"'+(u.active?'':' selected')+'>Inactivo</option></select></div></div>'
-+'<div class="mut">Vendedor: registra salidas. Checador: registra y verifica entradas, verifica salidas, exporta. Administrador: da de alta entradas, edita movimientos y administra todo.</div><button class="btn" id="asv">'+(eU?'Guardar usuario':'Crear usuario')+'</button>'+(eU?'<button class="btn sec" id="acx">Cancelar</button>':'')+mbox()+'</div>'
++'<div class="mut">Vendedor: registra salidas (quedan por verificar). Checador: registra entradas y salidas (sus salidas quedan verificadas al momento), registra productos nuevos en viajes, verifica entradas y salidas, exporta. Administrador: da de alta entradas, edita movimientos y administra todo.</div><button class="btn" id="asv">'+(eU?'Guardar usuario':'Crear usuario')+'</button>'+(eU?'<button class="btn sec" id="acx">Cancelar</button>':'')+mbox()+'</div>'
 +'<div class="card"><b>Este dispositivo</b><div class="mut">Nombre que aparecerá en los movimientos y en los Excel exportados (ej. Caja 1, Bodega).</div><label>Nombre del dispositivo</label><input id="dn" value="'+esc(S.dev)+'"><button class="btn sec" id="sdn">Guardar nombre</button></div>'
 +'<div class="card"><b>Respaldo</b><div class="mut">Todo vive en este dispositivo. Descarga un respaldo con frecuencia.</div><button class="btn sec" id="bk">Descargar respaldo (.json)</button><label>Restaurar desde respaldo</label><input id="rf" type="file" accept=".json"></div>'
 +'<div class="card"><b>Auditoría (últimos 60)</b>'+S.log.slice(-60).reverse().map(function(l){return '<div style="padding:6px 0;border-top:1px solid var(--bd)"><div class="mut">'+fh(l.t)+' · '+esc(l.u)+'</div><div style="font-size:14px">'+esc(l.a)+(l.d?': '+esc(l.d):'')+'</div></div>';}).join('')+'</div></div>';
