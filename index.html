@@ -138,13 +138,22 @@ inp.onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();var l=matches(i
 res.onclick=function(e){var c=e.target.closest('[data-pk]');if(c)choose(c.dataset.pk);};
 list();}
 draw();}
-function tripList(k){var all=canVer(),seen={},l=[];S.m.slice().sort(function(a,b){return b.t-a.t;}).forEach(function(m){if(m.vj&&m.k===k&&(all||m.u===U.u)&&!seen[m.vj]){seen[m.vj]=1;l.push(m.vj);}});return l;}
-function tripBind(inp,box,k,onSet){
-function draw(){var v=nk(inp.value),cur=inp.value.trim(),l=tripList(k).filter(function(x){return x!==cur&&(!v||nk(x).indexOf(v)>-1);}).slice(0,8);
-box.innerHTML=l.length?'<div class="mut" style="margin-top:6px">Viajes de '+(k==='in'?'entrada':'salida')+' ya registrados (toca uno para elegirlo):</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">'+l.map(function(x){return '<button type="button" class="btn sec" data-tv="'+esc(x)+'" style="width:auto;margin:0;padding:6px 12px;font-size:14px">'+esc(x)+'</button>';}).join('')+'</div>':'';}
+function tripGroups(k,pid){var seen={},gs=[],ms=S.m.slice().sort(function(a,b){return b.t-a.t;});
+function grp(title,test,withq){var items=[],q={};ms.forEach(function(m){if(!m.vj||seen[m.vj]||!test(m))return;if(!(m.vj in q)){q[m.vj]=0;items.push(m.vj);}q[m.vj]+=m.q;});
+if(items.length){items.forEach(function(x){seen[x]=1;});gs.push({t:title,i:items.map(function(x){return{v:x,q:withq?q[x]:null};})});}}
+if(k==='in')grp('Viajes de entrada ya registrados',function(m){return m.k==='in';});
+else{if(pid)grp('Viajes donde llegó este producto (cantidad recibida)',function(m){return m.k==='in'&&m.p===pid;},true);
+grp('Viajes de salida ya registrados',function(m){return m.k==='out';});
+grp('Viajes de entrada',function(m){return m.k==='in';});}
+return gs;}
+function tripBind(inp,box,k,onSet,getPid){
+function draw(){var v=nk(inp.value),cur=inp.value.trim(),h='';
+tripGroups(k,getPid?getPid():'').forEach(function(g){var l=g.i.filter(function(x){return x.v!==cur&&(!v||nk(x.v).indexOf(v)>-1);}).slice(0,10);
+if(l.length)h+='<div class="mut" style="margin-top:8px">'+g.t+':</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">'+l.map(function(x){return '<button type="button" class="btn sec" data-tv="'+esc(x.v)+'" style="width:auto;margin:0;padding:6px 12px;font-size:14px">'+esc(x.v)+(x.q!=null?' <span class="mut">('+x.q+')</span>':'')+'</button>';}).join('')+'</div>';});
+box.innerHTML=h?'<div class="mut" style="margin-top:6px">Toca un viaje para elegirlo, o escribe para filtrar.</div>'+h:'';}
 inp.addEventListener('input',draw);
 box.onclick=function(e){var b=e.target.closest('[data-tv]');if(b){inp.value=b.dataset.tv;if(onSet)onSet(inp.value);draw();}};
-draw();}
+draw();return draw;}
 function vMov(){
 if(!S.p.length){$('#v').innerHTML='<div class="card mut">Aún no hay productos. El administrador debe darlos de alta.</div>';return;}
 if(!isA())tipo=canIn()?'in':'out';
@@ -156,9 +165,10 @@ $('#v').innerHTML='<div class="card">'+(isA()?'<div class="seg"><button data-k="
 +'<label>Nota (proveedor, cliente, factura…)</label><input id="mn">'
 +'<button class="btn '+(tipo==='in'?'ok':'no')+'" id="reg">Registrar '+(tipo==='in'?'entrada':'salida')+'</button>'+mbox()+'</div>';
 var sg=document.querySelector('.seg');if(sg)sg.onclick=function(e){var b=e.target.closest('button');if(b){tipo=b.dataset.k;msg='';vMov();}};
-ppBind('mp',function(){return MSEL;},function(v){MSEL=v;},function(){$('#mq').focus();});
+var td=function(){};
+ppBind('mp',function(){return MSEL;},function(v){MSEL=v;td();},function(){$('#mq').focus();});
 $('#mv').oninput=function(){MV=this.value.trim().slice(0,40);};
-tripBind($('#mv'),$('#mvb'),tipo,function(v){MV=v.trim().slice(0,40);});
+td=tripBind($('#mv'),$('#mvb'),tipo,function(v){MV=v.trim().slice(0,40);},function(){return MSEL;});
 if(FOCP){FOCP=false;var si=$('#mps');if(si)si.focus();}
 $('#reg').onclick=function(){var pid=MSEL,c=+$('#mq').value;if(!pid||!prod(pid)){msg='Elige un producto: escribe su nombre o código y tócalo en la lista.';return vMov();}
 if(!(c>0)){msg='Indica una cantidad mayor a 0.';return vMov();}
