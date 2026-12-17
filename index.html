@@ -99,7 +99,7 @@ else{fails++;if(fails>=5){lockUntil=Date.now()+30000;fails=0;}msg='Usuario o con
 /* ---- existencias ---- */
 function fillList(){var l=S.p.filter(function(p){return (p.n+' '+p.c).toLowerCase().indexOf(q.toLowerCase())>-1;});
 $('#lst').innerHTML=l.length?l.map(function(p){var s=stock(p.id),w=espera(p.id),lo=s<=p.min;
-return '<div class="card row" '+(isA()?'data-p="'+esc(p.id)+'" style="cursor:pointer"':'')+'><div><b>'+esc(p.n)+'</b><div class="mut">'+esc(p.c||'Sin código')+' · '+esc(p.u)+' · mín. '+p.min+'</div>'+(p.pend?'<span class="tag">🆕 Producto nuevo, pendiente de alta</span> ':'')+(w?'<span class="tag">⏳ +'+w+' en espera de alta</span>':'')+'</div><div class="stock '+(lo?'low':'')+'">'+s+(lo?' ⚠️':'')+'</div></div>';}).join(''):'<div class="card mut">No hay productos que mostrar.</div>';}
+return '<div class="card row" '+(isA()?'data-p="'+esc(p.id)+'" style="cursor:pointer"':'')+'><div><b>'+esc(p.n)+'</b><div class="mut">'+esc(p.c||'Sin código')+' · '+esc(p.u)+' · mín. '+p.min+'</div>'+(p.pend?'<span class="tag">🆕 Producto nuevo, pendiente de alta</span> ':'')+(s<0?'<span class="tag" style="color:var(--out)">⚠ NEGATIVO: faltan '+rnd(-s)+'</span> ':'')+(w?'<span class="tag">⏳ +'+w+' en espera de alta</span>':'')+'</div><div class="stock '+(lo?'low':'')+'">'+s+(lo?' ⚠️':'')+'</div></div>';}).join(''):'<div class="card mut">No hay productos que mostrar.</div>';}
 function vInv(){var e=editP&&prod(editP),f=e||{n:'',c:'',u:'pza',min:0};
 $('#v').innerHTML='<div class="card"><input id="q" placeholder="Buscar producto o código" value="'+esc(q)+'"></div><div id="lst"></div>'
 +(isA()?'<div class="card"><b>'+(e?'Editar producto':'Nuevo producto')+'</b><label>Nombre</label><input id="pn" value="'+esc(f.n)+'"><div class="grid"><div><label>Código</label><input id="pc" value="'+esc(f.c)+'"></div><div><label>Unidad</label><input id="pu" value="'+esc(f.u)+'"></div></div>'
@@ -154,28 +154,61 @@ box.innerHTML=h?'<div class="mut" style="margin-top:6px">Toca un viaje para eleg
 inp.addEventListener('input',draw);
 box.onclick=function(e){var b=e.target.closest('[data-tv]');if(b){inp.value=b.dataset.tv;if(onSet)onSet(inp.value);draw();}};
 draw();return draw;}
+/* ---- viajes que coinciden con el producto elegido (según movimientos e importaciones) ---- */
+function tripsOfProduct(pid){var o={},ord=[];S.m.slice().sort(function(a,b){return b.t-a.t;}).forEach(function(m){if(m.p!==pid||!m.vj||(m.k==='in'&&m.st==='rech'))return;var x=o[m.vj];if(!x){x=o[m.vj]={v:m.vj,inn:0,pen:0,out:0,ent:false};ord.push(m.vj);}if(m.k==='in'){x.ent=true;if(m.st==='alta')x.inn+=m.q;else x.pen+=m.q;}else x.out+=m.q;});return ord.map(function(v){return o[v];});}
+function tripProdBind(inp,box,k,onSet,getPid){
+function lab(x){if(k==='out'){if(!x.ent)return 'solo salidas';var r=rnd(x.inn-x.out);return x.inn?(r>0?'quedan '+r:'agotado'):'en espera de alta';}return 'recibido '+rnd(x.inn+x.pen);}
+function draw(){var pid=getPid(),cur=inp.value.trim(),v=nk(cur);
+if(!pid){box.innerHTML='<div class="mut" style="margin-top:6px">Elige un producto para ver sus viajes.</div>';return;}
+var all=tripsOfProduct(pid);if(all.some(function(x){return x.v===cur;}))v='';
+var l=all.filter(function(x){return !v||nk(x.v).indexOf(v)>-1;});
+if(k==='out')l.sort(function(a,b){var fa=a.ent&&(a.inn-a.out>0||!a.inn)?1:0,fb=b.ent&&(b.inn-b.out>0||!b.inn)?1:0;return fb-fa;});
+if(!l.length){box.innerHTML='<div class="mut" style="margin-top:6px">'+(all.length?'Ningún viaje de este producto coincide con lo escrito.':'Este producto no tiene viajes registrados. Puedes escribir uno o dejarlo vacío.')+'</div>';return;}
+box.innerHTML='<div class="mut" style="margin-top:8px">Viajes de este producto:</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">'+l.slice(0,14).map(function(x){return '<button type="button" class="btn '+(x.v===cur?'ok':'sec')+'" data-tv="'+esc(x.v)+'" style="width:auto;margin:0;padding:6px 12px;font-size:14px">'+esc(x.v)+' <span class="mut">('+lab(x)+')</span></button>';}).join('')+'</div>';}
+inp.addEventListener('input',draw);
+box.onclick=function(e){var b=e.target.closest('[data-tv]');if(b){inp.value=b.dataset.tv;if(onSet)onSet(inp.value);draw();}};
+draw();return draw;}
+/* ---- tickets de salida ---- */
+var TK={lines:[],nota:''};
+function tkCount(dia){var s={};S.m.forEach(function(m){if(m.k==='out'&&m.tk&&dkey(m.t)===dia)s[m.tk]=1;});return Object.keys(s).length;}
+function tkNext(){var pre=(nk(S.dev).replace(/ /g,'').slice(0,4).toUpperCase()||'T')+'-'+dkey(Date.now()).replace(/-/g,'')+'-',mx=0;S.m.forEach(function(m){if(m.tk&&m.tk.indexOf(pre)===0){var n=+m.tk.slice(pre.length);if(n>mx)mx=n;}});return pre+String(mx+1).padStart(3,'0');}
+function tkNeed(pid){var s=0;TK.lines.forEach(function(l){if(l.p===pid)s+=l.q;});return s;}
 function vMov(){
 if(!S.p.length){$('#v').innerHTML='<div class="card mut">Aún no hay productos. El administrador debe darlos de alta.</div>';return;}
 if(!canBoth())tipo=canIn()?'in':'out';
-$('#v').innerHTML='<div class="card">'+(canBoth()?'<div class="seg"><button data-k="in" class="'+(tipo==='in'?'ein':'')+'">＋ Entrada</button><button data-k="out" class="'+(tipo==='out'?'eout':'')+'">－ Salida</button></div>':'<b>'+(tipo==='in'?'Registrar entrada':'Registrar salida')+'</b>')
-+(tipo==='in'?'<div class="mut" style="margin-top:8px">La entrada queda en espera: no suma al inventario hasta que se verifique y el administrador la dé de alta.</div>':(U.role==='checador'?'<div class="mut" style="margin-top:8px">Como checador, tu salida queda verificada y descuenta del inventario al momento.</div>':''))
+var out=tipo==='out',tu=TK.lines.reduce(function(a,l){return a+l.q;},0),av={},ln=TK.lines.map(function(l){var a=av[l.p]==null?stock(l.p):av[l.p];av[l.p]=a-l.q;return l.q>Math.max(a,0);});
+$('#v').innerHTML='<div class="card">'+(canBoth()?'<div class="seg"><button data-k="in" class="'+(tipo==='in'?'ein':'')+'">＋ Entrada</button><button data-k="out" class="'+(tipo==='out'?'eout':'')+'">－ Salida</button></div>':'<b>'+(tipo==='in'?'Registrar entrada':'Registrar salida (ticket)')+'</b>')
++(tipo==='in'?'<div class="mut" style="margin-top:8px">La entrada queda en espera: no suma al inventario hasta que se verifique y el administrador la dé de alta.</div>':'<div class="mut" style="margin-top:8px">Un <b>ticket</b> agrupa varios productos en una sola salida. Si no hay existencia, la salida se permite y queda marcada como <b>negativo</b>. Tickets de salida de hoy: <b id="tkn">'+tkCount(dkey(Date.now()))+'</b>.'+(U.role==='checador'?' Como checador, tu salida queda verificada al momento.':'')+'</div>')
 +'<label>Producto</label><div id="mpbox"></div>'
 +'<label>Cantidad</label><input id="mq" type="number" inputmode="decimal" min="0" step="any" placeholder="0">'
 +'<label>Número de viaje (opcional)</label><input id="mv" autocapitalize="characters" autocomplete="off" value="'+esc(MV)+'" placeholder="Ej. V-1042"><div id="mvb"></div>'
-+'<label>Nota (proveedor, cliente, factura…)</label><input id="mn">'
-+'<button class="btn '+(tipo==='in'?'ok':'no')+'" id="reg">Registrar '+(tipo==='in'?'entrada':'salida')+'</button>'+mbox()+'</div>';
-var sg=document.querySelector('.seg');if(sg)sg.onclick=function(e){var b=e.target.closest('button');if(b){tipo=b.dataset.k;msg='';vMov();}};
++(out?'<button class="btn sec" id="tadd">＋ Agregar al ticket</button>'
++(TK.lines.length?'<div style="margin-top:8px"><b>Ticket en curso</b></div>'+TK.lines.map(function(l,i){var p=prod(l.p)||{u:''};return '<div class="row" style="padding:8px 0;border-top:1px solid var(--bd)"><div><b>'+esc(pn(l.p))+'</b><div class="mut">'+l.q+' '+esc(p.u)+(l.vj?' · Viaje '+esc(l.vj):'')+'</div>'+(ln[i]?'<span class="tag" style="color:var(--out)">⚠ Saldrá en negativo (hay '+rnd(stock(l.p))+')</span>':'')+'</div><button class="btn sec" style="width:auto;margin:0;padding:8px 14px" data-rm="'+i+'">Quitar</button></div>';}).join(''):'')
++'<label>Nota del ticket (cliente, factura…)</label><input id="mn" value="'+esc(TK.nota)+'">'
++'<button class="btn no" id="treg">Registrar ticket'+(TK.lines.length?' ('+TK.lines.length+' producto'+(TK.lines.length>1?'s':'')+' · '+rnd(tu)+' unidades)':'')+'</button>'
+:'<label>Nota (proveedor, cliente, factura…)</label><input id="mn"><button class="btn ok" id="reg">Registrar entrada</button>')+mbox()+'</div>';
+var sg=document.querySelector('.seg');if(sg)sg.onclick=function(e){var b=e.target.closest('button');if(b){if(out&&$('#mn'))TK.nota=$('#mn').value;tipo=b.dataset.k;msg='';MSEL='';vMov();}};
 var td=function(){};
-ppBind('mp',function(){return MSEL;},function(v){MSEL=v;if(tipo==='out'&&v){var g=tripGroups('out',v)[0];if(g&&g.t.indexOf('donde llegó')>-1){var cu=$('#mv').value.trim(),ok=g.i.some(function(x){return x.v===cu;});if(g.i.length===1){$('#mv').value=g.i[0].v;MV=g.i[0].v;}else if(!ok){$('#mv').value='';MV='';}}}td();},function(){$('#mq').focus();});
+ppBind('mp',function(){return MSEL;},function(v){MSEL=v;if(tipo==='out'&&v){var ts=tripsOfProduct(v).filter(function(x){return x.ent;}),cu=$('#mv').value.trim(),ok=ts.some(function(x){return x.v===cu;});if(ts.length===1){$('#mv').value=ts[0].v;MV=ts[0].v;}else if(ts.length&&!ok){$('#mv').value='';MV='';}}td();},function(){$('#mq').focus();});
 $('#mv').oninput=function(){MV=this.value.trim().slice(0,40);};
-td=tripBind($('#mv'),$('#mvb'),tipo,function(v){MV=v.trim().slice(0,40);},function(){return MSEL;});
+td=tripProdBind($('#mv'),$('#mvb'),tipo,function(v){MV=v.trim().slice(0,40);},function(){return MSEL;});
 if(FOCP){FOCP=false;var si=$('#mps');if(si)si.focus();}
+if(out){$('#mn').oninput=function(){TK.nota=this.value;};
+function addLine(){var pid=MSEL,c=+$('#mq').value;TK.nota=$('#mn').value;if(!pid||!prod(pid)){msg='Elige un producto: escribe su nombre o código y tócalo en la lista.';return false;}
+if(!(c>0)){msg='Indica una cantidad mayor a 0.';return false;}
+var l=TK.lines.find(function(x){return x.p===pid&&x.vj===MV;});if(l)l.q=rnd(l.q+c);else TK.lines.push({p:pid,q:c,vj:MV});MSEL='';MV='';FOCP=true;msg='';return true;}
+$('#tadd').onclick=function(){addLine();vMov();};
+$('#treg').onclick=function(){TK.nota=$('#mn').value;if(MSEL&&+$('#mq').value>0){if(!addLine())return vMov();}
+if(!TK.lines.length){msg='Agrega al menos un producto al ticket.';return vMov();}
+var tk=tkNext(),nt=TK.nota.trim(),n=TK.lines.length,av2={},nn=0;TK.lines.forEach(function(l){var t0=Date.now(),a=av2[l.p]==null?stock(l.p):av2[l.p],ng={};av2[l.p]=a-l.q;if(l.q>Math.max(a,0)){ng={ng:1,sb:rnd(a)};nn++;}S.m.push(Object.assign({id:id(),p:l.p,k:'out',q:l.q,t:t0,n:nt,u:U.u,dv:S.dev,vj:l.vj||'',tk:tk},ng,stF('out',l.q,t0)));});
+lg('registró ticket '+tk,n+' producto(s)');save();TK={lines:[],nota:''};MSEL='';MV='';FOCP=true;msg='Ticket '+tk+' registrado ✓ ('+n+' producto'+(n>1?'s':'')+(U.role==='checador'?', verificado':'')+'). Tickets de hoy: '+tkCount(dkey(Date.now()))+'.'+(nn?' ⚠ '+nn+' producto'+(nn>1?'s quedaron':' quedó')+' en negativo.':'');vMov();};
+$('#v .card').onclick=function(e){var b=e.target.closest('[data-rm]');if(b){TK.nota=$('#mn').value;TK.lines.splice(+b.dataset.rm,1);msg='';vMov();}};}
+else{
 $('#reg').onclick=function(){var pid=MSEL,c=+$('#mq').value;if(!pid||!prod(pid)){msg='Elige un producto: escribe su nombre o código y tócalo en la lista.';return vMov();}
 if(!(c>0)){msg='Indica una cantidad mayor a 0.';return vMov();}
-if(tipo==='out'&&c>stock(pid)){msg='No hay suficiente existencia: el sistema marca '+stock(pid)+'.';return vMov();}
-var t0=Date.now();S.m.push(Object.assign({id:id(),p:pid,k:tipo,q:c,t:t0,n:$('#mn').value.trim(),u:U.u,dv:S.dev,vj:MV},stF(tipo,c,t0)));
-lg('registró '+(tipo==='in'?'entrada':'salida'),pn(pid)+' x'+c);save();
-msg=(tipo==='in'?'Entrada registrada en espera ✓ (':(U.role==='checador'?'Salida registrada y verificada ✓ (':'Salida registrada ✓ ('))+c+' · '+pn(pid)+(MV?' · viaje '+MV:'')+')';MSEL='';FOCP=true;vMov();};}
+S.m.push({id:id(),p:pid,k:'in',q:c,t:Date.now(),n:$('#mn').value.trim(),u:U.u,dv:S.dev,vj:MV,st:'esp'});
+lg('registró entrada',pn(pid)+' x'+c);save();
+msg='Entrada registrada en espera ✓ ('+c+' · '+pn(pid)+(MV?' · viaje '+MV:'')+')';MSEL='';FOCP=true;vMov();};}}
 /* ---- viajes ---- */
 var VS='',VOPEN={};
 function vVia(){
@@ -191,7 +224,7 @@ var h='<div id="box"><div class="card"><b>Registrar viaje</b>'
 +(S.p.length?'<label>Producto</label><div id="vpbox"></div><label>Cantidad</label><input id="vq" type="number" inputmode="decimal" min="0" step="any" placeholder="0"><button class="btn sec" id="vadd">＋ Agregar producto al viaje</button>':'<div class="mut">Aún no hay productos. El administrador debe darlos de alta.</div>')
 +(tp==='in'&&canIn()?'<button class="btn sec" id="vnw">'+(VJ.nw?'− Cerrar producto nuevo':'🆕 El producto no existe: registrarlo como nuevo')+'</button>'+(VJ.nw?'<div class="card" style="margin:8px 0"><div class="mut">'+(isA()?'Se creará el producto en el catálogo.':'Quedará como producto nuevo pendiente: el administrador lo verificará y lo dará de alta junto con la entrada.')+'</div><label>Nombre del producto nuevo</label><input id="nn" autocomplete="off" value="'+esc(VJ.nn||'')+'"><div class="grid"><div><label>Código (opcional)</label><input id="nc" autocomplete="off" value="'+esc(VJ.nc||'')+'"></div><div><label>Unidad</label><input id="nu" autocomplete="off" placeholder="pza" value="'+esc(VJ.nu||'')+'"></div></div><label>Cantidad</label><input id="nq" type="number" inputmode="decimal" min="0" step="any" placeholder="0" value="'+esc(VJ.nq||'')+'"><button class="btn sec" id="nadd">＋ Agregar producto nuevo al viaje</button></div>':''):'')
 +VJ.lines.map(function(l,i){var p=l.np||prod(l.p)||{u:''};return '<div class="row" style="padding:8px 0;border-top:1px solid var(--bd)"><div><b>'+esc(l.np?l.np.n:pn(l.p))+'</b>'+(l.np?' <span class="tag">🆕 nuevo</span>':'')+'<div class="mut">'+l.q+' '+esc(p.u)+'</div></div><button class="btn sec" style="width:auto;margin:0;padding:8px 14px" data-rm="'+i+'">Quitar</button></div>';}).join('')
-+(VJ.lines.length?'<button class="btn '+(tp==='in'?'ok':'no')+'" id="vreg">Registrar viaje ('+VJ.lines.length+' producto'+(VJ.lines.length>1?'s':'')+')</button>':'')+mbox()+'</div>';
++(tp==='out'&&VJ.lines.some(function(l){return l.q>stock(l.p);})?'<div class="mut" style="color:var(--out)">⚠ Hay productos sin existencia suficiente: se registrarán como salida en negativo.</div>':'')+(VJ.lines.length?'<button class="btn '+(tp==='in'?'ok':'no')+'" id="vreg">Registrar viaje ('+VJ.lines.length+' producto'+(VJ.lines.length>1?'s':'')+')</button>':'')+mbox()+'</div>';
 var all=canVer(),ms=S.m.filter(function(m){return m.vj&&(all||m.u===U.u)&&(!VS||nk(m.vj).indexOf(nk(VS))>-1);}).sort(function(a,b){return b.t-a.t;}),g={},ord=[];
 ms.forEach(function(m){var k=m.vj+'|'+m.k;if(!g[k]){g[k]={v:m.vj,k:m.k,t:m.t,ms:[]};ord.push(k);}g[k].ms.push(m);});
 h+='<h2>Viajes registrados</h2><div class="card"><input id="vs" placeholder="Buscar número de viaje" value="'+esc(VS)+'"></div>';
@@ -219,18 +252,16 @@ else{var l1=VJ.lines.find(function(x){return x.np&&nk(x.np.n)===nk(nn);});if(l1)
 VJ.nn='';VJ.nc='';VJ.nu='';VJ.nq='';return vVia();}
 if(b&&b.dataset.rm){keep();VJ.lines.splice(+b.dataset.rm,1);msg='';return vVia();}
 if(b&&b.id==='vadd'){keep();var pid=VJ.sel,c=+$('#vq').value;if(!pid||!prod(pid)){msg='Elige un producto: escribe su nombre o código y tócalo en la lista.';return vVia();}if(!(c>0)){msg='Indica una cantidad mayor a 0.';return vVia();}
-if(tp==='out'&&need(pid,c)>stock(pid)){msg='No hay suficiente existencia de '+pn(pid)+': el sistema marca '+stock(pid)+'.';return vVia();}
 var l=VJ.lines.find(function(x){return x.p===pid;});if(l)l.q+=c;else VJ.lines.push({p:pid,q:c});VJ.sel='';FOCP=true;msg='';return vVia();}
 if(b&&b.id==='vreg'){keep();if(!VJ.num){msg='Escribe el número de viaje.';return vVia();}
-for(var i=0;i<VJ.lines.length;i++){if(tp==='out'&&VJ.lines[i].q>stock(VJ.lines[i].p)){msg='No hay suficiente existencia de '+pn(VJ.lines[i].p)+'.';return vVia();}}
 VJ.lines.forEach(function(l){if(l.np){var ex=S.p.find(function(x){return nk(x.n)===nk(l.np.n)||(l.np.c&&x.c&&nk(x.c)===nk(l.np.c));});if(!ex){ex={id:id(),n:l.np.n,c:l.np.c,u:l.np.u,min:0};if(!isA())ex.pend=true;S.p.push(ex);lg('creó producto'+(ex.pend?' (pendiente de alta)':''),ex.n);}l.p=ex.id;}});
-var n=VJ.lines.length,num=VJ.num,np=VJ.lines.filter(function(l){var q=prod(l.p);return q&&q.pend;}).length;VJ.lines.forEach(function(l){var t0=Date.now();S.m.push(Object.assign({id:id(),p:l.p,k:tp,q:l.q,t:t0,n:VJ.nota,u:U.u,dv:S.dev,vj:num},stF(tp,l.q,t0)));});
+var tkv=tp==='out'?tkNext():'',n=VJ.lines.length,num=VJ.num,np=VJ.lines.filter(function(l){var q=prod(l.p);return q&&q.pend;}).length;var av2={},nn=0;VJ.lines.forEach(function(l){var t0=Date.now(),ng={};if(tp==='out'){var a=av2[l.p]==null?stock(l.p):av2[l.p];av2[l.p]=a-l.q;if(l.q>Math.max(a,0)){ng={ng:1,sb:rnd(a)};nn++;}}S.m.push(Object.assign({id:id(),p:l.p,k:tp,q:l.q,t:t0,n:VJ.nota,u:U.u,dv:S.dev,vj:num},tkv?{tk:tkv}:{},ng,stF(tp,l.q,t0)));});
 lg('registró viaje '+num,(tp==='in'?'entrada':'salida')+' · '+n+' producto(s)');save();
-msg='Viaje '+num+' registrado ✓ ('+n+' producto'+(n>1?'s':'')+')'+(tp==='in'?'. Quedó en espera de verificación'+(np?' (incluye '+np+' producto'+(np>1?'s':'')+' nuevo'+(np>1?'s':'')+' pendiente'+(np>1?'s':'')+' de alta)':'')+'.':(U.role==='checador'?'. Salida verificada.':'.'));VJ={tipo:tp,num:'',nota:'',lines:[],sel:''};return vVia();}
+msg='Viaje '+num+' registrado ✓ ('+n+' producto'+(n>1?'s':'')+')'+(tp==='in'?'. Quedó en espera de verificación'+(np?' (incluye '+np+' producto'+(np>1?'s':'')+' nuevo'+(np>1?'s':'')+' pendiente'+(np>1?'s':'')+' de alta)':'')+'.':(tkv?'. Ticket '+tkv+(U.role==='checador'?' (verificado)':'')+'.'+(nn?' ⚠ '+nn+' producto'+(nn>1?'s':'')+' en negativo.':''):'.'));VJ={tipo:tp,num:'',nota:'',lines:[],sel:''};return vVia();}
 var c=e.target.closest('[data-g]');if(c&&!e.target.closest('input')){VOPEN[c.dataset.g]=!VOPEN[c.dataset.g];var y=window.scrollY;vVia();window.scrollTo(0,y);}};}
 /* ---- verificar / dar de alta ---- */
-function vcard(m,btns,qlabel){var pp=prod(m.p);return '<div class="card" data-id="'+esc(m.id)+'"><div class="row"><div><b>'+esc(pn(m.p))+'</b>'+(pp&&pp.pend?' <span class="tag">🆕 Producto nuevo, pendiente de alta'+(pp.c?' · código '+esc(pp.c):'')+' · '+esc(pp.u)+'</span>':'')+'<div class="mut">'+(m.k==='in'?'Entrada':'Salida')+' de '+m.q+' · '+esc(m.u)+' · '+fh(m.t)+(m.vj?' · Viaje '+esc(m.vj):'')+(m.n?' · '+esc(m.n):'')+'</div>'
-+(m.st==='ver'?'<div class="mut">Verificó '+esc(m.vu)+' ('+fh(m.vt)+'): '+m.vq+(m.vq!==m.q?' ⚠️ difiere de '+m.q:' ✔')+(m.vn?' · '+esc(m.vn):'')+'</div>':'')+'</div></div>'
+function vcard(m,btns,qlabel){var pp=prod(m.p);return '<div class="card" data-id="'+esc(m.id)+'"><div class="row"><div><b>'+esc(pn(m.p))+'</b>'+(pp&&pp.pend?' <span class="tag">🆕 Producto nuevo, pendiente de alta'+(pp.c?' · código '+esc(pp.c):'')+' · '+esc(pp.u)+'</span>':'')+'<div class="mut">'+(m.k==='in'?'Entrada':'Salida')+' de '+m.q+' · '+esc(m.u)+' · '+fh(m.t)+(m.vj?' · Viaje '+esc(m.vj):'')+(m.tk?' · Ticket '+esc(m.tk):'')+(m.n?' · '+esc(m.n):'')+'</div>'
++(m.ng?'<div class="mut" style="color:var(--out)">⚠ Salida en negativo (no había existencia suficiente)</div>':'')+(m.st==='ver'?'<div class="mut">Verificó '+esc(m.vu)+' ('+fh(m.vt)+'): '+m.vq+(m.vq!==m.q?' ⚠️ difiere de '+m.q:' ✔')+(m.vn?' · '+esc(m.vn):'')+'</div>':'')+'</div></div>'
 +(btns?'<div class="grid"><div><label>'+qlabel+'</label><input data-f="q" type="number" inputmode="decimal" min="0" step="any" value="'+(m.st==='ver'?m.vq:m.q)+'"></div><div><label>Nota</label><input data-f="n"></div></div>'+btns:'')+'</div>';}
 function vVer(){
 var A=isA(),e1=S.m.filter(function(m){return m.k==='in'&&m.st==='esp';}),e2=S.m.filter(function(m){return m.k==='in'&&m.st==='ver';}),o=S.m.filter(function(m){return m.k==='out'&&m.st==='reg';}),h='<div id="box">'+mbox();
@@ -250,7 +281,7 @@ var all=canVer(),l=S.m.filter(function(m){return all||m.u===U.u;}).sort(function
 if(em){h+='<div class="card"><b>Editar movimiento</b><div class="mut">'+(em.k==='in'?'Entrada':'Salida')+' · '+esc(stTxt(em))+'</div><label>Producto</label><select id="ep">'+S.p.map(function(p){return '<option value="'+esc(p.id)+'"'+(p.id===em.p?' selected':'')+'>'+esc(p.n)+'</option>';}).join('')+'</select>'
 +'<label>Cantidad</label><input id="eq" type="number" inputmode="decimal" min="0" step="any" value="'+em.q+'"><label>Número de viaje</label><input id="ev" value="'+esc(em.vj||'')+'"><label>Nota</label><input id="en" value="'+esc(em.n)+'">'
 +'<button class="btn" id="es">Guardar cambio</button><button class="btn sec" id="ed2" style="color:var(--out)">Eliminar movimiento</button><button class="btn sec" id="ec">Cancelar</button>'+mbox()+'</div>';}
-h+=l.length?l.map(function(m){return '<div class="card row" '+(isA()?'data-m="'+esc(m.id)+'" style="cursor:pointer"':'')+'><div><b>'+esc(pn(m.p))+'</b><div class="mut">'+fh(m.t)+' · '+esc(m.u)+(m.dv?' · '+esc(m.dv):'')+(m.vj?' · Viaje '+esc(m.vj):'')+(m.n?' · '+esc(m.n):'')+(m.ed?' · ✏️ editado por '+esc(m.ed):'')+'</div><span class="tag">'+esc(stTxt(m))+'</span></div><div class="stock '+m.k+'">'+(m.k==='in'?'+':'−')+m.q+'</div></div>';}).join('')+'<div class="mut">Últimos 100 movimientos'+(all?'':' tuyos')+(isA()?'. Toca uno para editarlo.':'.')+'</div>':'<div class="card mut">Sin movimientos todavía.</div>';
+h+=l.length?l.map(function(m){return '<div class="card row" '+(isA()?'data-m="'+esc(m.id)+'" style="cursor:pointer"':'')+'><div><b>'+esc(pn(m.p))+'</b><div class="mut">'+fh(m.t)+' · '+esc(m.u)+(m.dv?' · '+esc(m.dv):'')+(m.vj?' · Viaje '+esc(m.vj):'')+(m.tk?' · Ticket '+esc(m.tk):'')+(m.n?' · '+esc(m.n):'')+(m.ed?' · ✏️ editado por '+esc(m.ed):'')+'</div><span class="tag">'+esc(stTxt(m))+'</span>'+(m.ng?' <span class="tag" style="color:var(--out)">⚠ salida en negativo</span>':'')+'</div><div class="stock '+m.k+'">'+(m.k==='in'?'+':'−')+m.q+'</div></div>';}).join('')+'<div class="mut">Últimos 100 movimientos'+(all?'':' tuyos')+(isA()?'. Toca uno para editarlo.':'.')+'</div>':'<div class="card mut">Sin movimientos todavía.</div>';
 $('#v').innerHTML=h;$('#v').querySelectorAll('[data-m]').forEach(function(c){c.onclick=function(){editM=c.dataset.m;msg='';vHis();window.scrollTo(0,0);};});
 if(!em)return;
 $('#es').onclick=function(){var c=+$('#eq').value;if(!(c>0)){msg='Cantidad inválida.';return vHis();}
@@ -259,28 +290,56 @@ $('#ed2').onclick=function(){if(!confirm('¿Eliminar este movimiento? Quedará e
 $('#ec').onclick=function(){editM=null;msg='';vHis();};}
 /* ---- exportar a hoja de cálculo ---- */
 function dl(name,data,type){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:type}));a.download=name;document.body.appendChild(a);a.click();a.remove();}
+/* ---- colores en el xlsx (la librería no pinta celdas: se edita el zip) ---- */
+function colL(i){return String.fromCharCode(65+i);}
+function rowRefs(r,n){var a=[];for(var i=0;i<n;i++)a.push(colL(i)+r);return a;}
+function styleX(arr,specs,order){var c=XLSX.CFB.read(new Uint8Array(arr),{type:'array'}),td=new TextDecoder(),te2=new TextEncoder();
+var st=XLSX.CFB.find(c,'/xl/styles.xml'),x=td.decode(st.content);
+x=x.replace(/<fonts count="(\d+)">/,function(m,n){return '<fonts count="'+(+n+2)+'">';}).replace('</fonts>','<font><b/><sz val="12"/><color rgb="FF9C0006"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="12"/><color rgb="FF7F4F00"/><name val="Calibri"/><family val="2"/></font></fonts>');
+var nf=+(/<fonts count="(\d+)">/.exec(x)[1])-2;
+x=x.replace(/<fills count="(\d+)">/,function(m,n){return '<fills count="'+(+n+2)+'">';});var nl=+(/<fills count="(\d+)">/.exec(x)[1])-2;
+x=x.replace('</fills>','<fill><patternFill patternType="solid"><fgColor rgb="FFFFC7CE"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFEB9C"/><bgColor indexed="64"/></patternFill></fill></fills>');
+var nx=+(/<cellXfs count="(\d+)">/.exec(x)[1]);
+x=x.replace(/<cellXfs count="(\d+)">/,function(m,n){return '<cellXfs count="'+(+n+2)+'">';}).replace('</cellXfs>','<xf numFmtId="0" fontId="'+nf+'" fillId="'+nl+'" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="'+(nf+1)+'" fillId="'+(nl+1)+'" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>');
+st.content=te2.encode(x);st.size=st.content.length;
+order.forEach(function(name,i){var sp=specs[name];if(!sp)return;var m={};(sp.red||[]).forEach(function(r){m[r]=nx;});(sp.amber||[]).forEach(function(r){if(!m[r])m[r]=nx+1;});
+var f=XLSX.CFB.find(c,'/xl/worksheets/sheet'+(i+1)+'.xml');if(!f)return;var y=td.decode(f.content).replace(/<c r="([A-Z]+\d+)"/g,function(mm,r){return m[r]!=null?'<c r="'+r+'" s="'+m[r]+'"':mm;});f.content=te2.encode(y);f.size=f.content.length;});
+return XLSX.CFB.write(c,{type:'array',fileType:'zip'});}
 function exportar(dia){
 var ini=new Date(dia+'T00:00:00').getTime(),fin=ini+864e5,inD=function(t){return t>=ini&&t<fin;};
 var E=[['Código','Producto','Unidad','Inicial','Entradas (alta)','Salidas','Final (sistema)','Entradas en espera','Conteo físico','Diferencia']];
 S.p.forEach(function(p,i){var en=0,sa=0,w=0;S.m.forEach(function(m){if(m.p!==p.id)return;if(m.k==='in'){if(m.st==='alta'&&inD(m.ta))en+=m.q;if(m.st==='esp'||m.st==='ver')w+=m.q;}else if(inD(m.t))sa+=m.q;});
 var r=i+2;E.push([p.c,p.n,p.u,stock(p.id,ini),en,sa,stock(p.id,fin),w,'',{t:'n',f:'IF(I'+r+'="","",I'+r+'-G'+r+')'}]);});
-var M=[MH];
+var M=[MH],NG=[];
 S.m.filter(function(m){return inD(m.t)||(m.ta&&inD(m.ta))||(m.vt&&inD(m.vt));}).sort(function(a,b){return a.t-b.t;}).forEach(function(m){var p=prod(m.p)||{};
-M.push([m.id,m.dv||S.dev||'',m.vj||'',dkey(m.t),hh(m.t),m.u,p.c,p.n,m.k==='in'?'Entrada':'Salida',m.q,stTxt(m).replace(/^\S+\s/,''),m.vu||'',m.vq==null?'':m.vq,m.vn||'',m.ta?dkey(m.ta):'',m.ta?hh(m.ta):'',m.au||'',(m.n||'')+(m.rn?' | Rechazo: '+m.rn:'')]);});
+M.push([m.id,m.dv||S.dev||'',m.vj||'',dkey(m.t),hh(m.t),m.u,p.c,p.n,m.k==='in'?'Entrada':'Salida',m.q,stTxt(m).replace(/^\S+\s/,''),m.vu||'',m.vq==null?'':m.vq,m.vn||'',m.ta?dkey(m.ta):'',m.ta?hh(m.ta):'',m.au||'',(m.n||'')+(m.rn?' | Rechazo: '+m.rn:''),m.tk||'',m.ng?'⚠ SALIDA EN NEGATIVO'+(m.sb!=null?' (había '+m.sb+')':''):'']);if(m.ng)NG.push(m);});
 var W=[['Fecha registro','Usuario','Código','Producto','Cantidad','Estado','Verificó','Cant. verificada','Nota']];
 S.m.filter(function(m){return m.k==='in'&&(m.st==='esp'||m.st==='ver');}).sort(function(a,b){return a.t-b.t;}).forEach(function(m){var p=prod(m.p)||{};W.push([dkey(m.t),m.u,p.c,p.n,m.q,stTxt(m).replace(/^\S+\s/,''),m.vu||'',m.vq==null?'':m.vq,m.n||'']);});
 var V=[['Viaje','Tipo','Fecha','Productos distintos','Líneas','Unidades totales']],gv={},ov=[];
 M.slice(1).forEach(function(r){if(!r[2])return;var k=r[2]+'|'+r[8];if(!gv[k]){gv[k]={v:r[2],t:r[8],f:r[3],ps:{},l:0,u:0};ov.push(k);}var x=gv[k];x.ps[r[7]]=1;x.l++;x.u+=+r[9]||0;});
 ov.forEach(function(k){var x=gv[k];V.push([x.v,x.t,x.f,Object.keys(x.ps).length,x.l,x.u]);});
+var T=[['Ticket','Fecha','Hora','Usuario','Dispositivo','Líneas','Unidades','Viajes','Estado','Alerta']],gt={},ot=[];
+M.slice(1).forEach(function(r){if(!r[18]||r[8]!=='Salida')return;var k=r[18];if(!gt[k]){gt[k]={tk:k,f:r[3],h:r[4],u:r[5],d:r[1],l:0,q:0,v:{},e:{}};ot.push(k);}var x=gt[k];x.l++;x.q+=+r[9]||0;if(r[2])x.v[r[2]]=1;x.e[r[10]]=1;if(r[19])x.ng=(x.ng||0)+1;});
+ot.forEach(function(k){var x=gt[k];T.push([x.tk,x.f,x.h,x.u,x.d,x.l,x.q,Object.keys(x.v).join(', '),Object.keys(x.e).join(', '),x.ng?'⚠ '+x.ng+' línea(s) en negativo':'']);});
+if(ot.length){T.push([]);T.push(['Total de tickets de salida del día',ot.length]);}
 if(!window.XLSX){var rows=[M].concat([[]]).concat([E]);dl('inventario_'+dia+'.csv','\ufeff'+rows.map(function(f){return f.map(function(x){return '"'+String(x&&x.f?'':x==null?'':x).replace(/"/g,'""')+'"';}).join(',');}).join('\r\n'),'text/csv');return 'csv';}
+var NEG=[['Código','Producto','Unidad','Existencia final (sistema)','Salidas en negativo del día','Unidades sin existencia','Viajes / tickets']],negR=[];
+S.p.forEach(function(p){var fin2=stock(p.id,fin),g=NG.filter(function(m){return m.p===p.id;});if(fin2>=0&&!g.length)return;var sin=0,vs={};g.forEach(function(m){sin+=m.q-Math.max(m.sb||0,0);if(m.vj)vs[m.vj]=1;if(m.tk)vs[m.tk]=1;});NEG.push([p.c,p.n,p.u,fin2,g.length,rnd(sin),Object.keys(vs).join(', ')]);negR.push(NEG.length);});
+var sp={Existencias:{red:[],amber:[]},Movimientos:{red:[]},Negativos:{red:[]},Tickets:{red:[]}};
+S.p.forEach(function(p,i){var fin2=stock(p.id,fin);if(fin2<0)sp.Existencias.red=sp.Existencias.red.concat(rowRefs(i+2,10));else if(NG.some(function(m){return m.p===p.id;}))sp.Existencias.amber=sp.Existencias.amber.concat(rowRefs(i+2,3));});
+M.forEach(function(r,i){if(i&&r[19])sp.Movimientos.red=sp.Movimientos.red.concat(rowRefs(i+1,20));});
+negR.forEach(function(r){sp.Negativos.red=sp.Negativos.red.concat(rowRefs(r,7));});
+T.forEach(function(r,i){if(i&&r[9])sp.Tickets.red=sp.Tickets.red.concat(rowRefs(i+1,10));});
+var order=['Existencias'];
 var wb=XLSX.utils.book_new(),a=XLSX.utils.aoa_to_sheet(E),b=XLSX.utils.aoa_to_sheet(M),c=XLSX.utils.aoa_to_sheet(W);
-a['!cols']=[10,28,8,9,13,9,14,16,13,11].map(function(w){return{wch:w};});b['!cols']=[10,12,10,13,7,10,13,26,9,9,24,10,14,18,11,9,12,26].map(function(w){return{wch:w};});c['!cols']=[12,12,10,26,9,18,12,14,24].map(function(w){return{wch:w};});
-XLSX.utils.book_append_sheet(wb,a,'Existencias');XLSX.utils.book_append_sheet(wb,b,'Movimientos');XLSX.utils.book_append_sheet(wb,c,'Entradas en espera');if(V.length>1){var vs=XLSX.utils.aoa_to_sheet(V);vs['!cols']=[14,9,12,18,8,16].map(function(w){return{wch:w};});XLSX.utils.book_append_sheet(wb,vs,'Viajes');}
-dl('inventario_'+dia+'.xlsx',XLSX.write(wb,{type:'array',bookType:'xlsx'}),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');return 'xlsx';}
+a['!cols']=[10,28,8,9,13,9,14,16,13,11].map(function(w){return{wch:w};});b['!cols']=[10,12,10,13,7,10,13,26,9,9,24,10,14,18,11,9,12,26,16,34].map(function(w){return{wch:w};});c['!cols']=[12,12,10,26,9,18,12,14,24].map(function(w){return{wch:w};});
+XLSX.utils.book_append_sheet(wb,a,'Existencias');if(NEG.length>1){var ns=XLSX.utils.aoa_to_sheet(NEG);ns['!cols']=[12,28,8,16,16,16,30].map(function(w){return{wch:w};});XLSX.utils.book_append_sheet(wb,ns,'Negativos');order.push('Negativos');}XLSX.utils.book_append_sheet(wb,b,'Movimientos');XLSX.utils.book_append_sheet(wb,c,'Entradas en espera');order.push('Movimientos','Entradas en espera');if(V.length>1){var vs=XLSX.utils.aoa_to_sheet(V);vs['!cols']=[14,9,12,18,8,16].map(function(w){return{wch:w};});XLSX.utils.book_append_sheet(wb,vs,'Viajes');order.push('Viajes');}if(ot.length){var ts=XLSX.utils.aoa_to_sheet(T);ts['!cols']=[20,12,8,12,14,8,10,24,22,26].map(function(w){return{wch:w};});XLSX.utils.book_append_sheet(wb,ts,'Tickets');order.push('Tickets');}
+var xo=XLSX.write(wb,{type:'array',bookType:'xlsx'});try{xo=styleX(xo,sp,order);}catch(e){}
+dl('inventario_'+dia+'.xlsx',xo,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');return 'xlsx';}
 function vCie(){
-$('#v').innerHTML='<div class="card"><b>Exportar el día a hoja de cálculo</b><div class="mut">Excel (.xlsx) con tres hojas: <b>Existencias</b> (inicial, entradas dadas de alta, salidas, final, conteo físico y diferencia), <b>Movimientos</b> del día con su estado de verificación y <b>Entradas en espera</b>.</div>'
-+'<label>Día</label><input id="ed" type="date" value="'+(dia0||dkey(Date.now()))+'"><button class="btn" id="x">Descargar Excel</button>'+mbox()+'</div>';
-$('#ed').onchange=function(){dia0=$('#ed').value;};
+$('#v').innerHTML='<div class="card"><b>Exportar el día a hoja de cálculo</b><div class="mut">Excel (.xlsx) con tres hojas: <b>Existencias</b> (inicial, entradas dadas de alta, salidas, final, conteo físico y diferencia), <b>Movimientos</b> del día con su estado de verificación y <b>Entradas en espera</b>. Si hubo salidas con ticket, agrega la hoja <b>Tickets</b> con el total del día. Si hubo salidas sin existencia, agrega la hoja <b>Negativos</b> y pinta de rojo esas filas.</div>'
++'<label>Día</label><input id="ed" type="date" value="'+(dia0||dkey(Date.now()))+'"><div class="mut" id="tkc" style="margin-top:8px"></div><button class="btn" id="x">Descargar Excel</button>'+mbox()+'</div>';
+function tkc(){var d=$('#ed').value;$('#tkc').textContent=d?'Tickets de salida de ese día: '+tkCount(d):'';}tkc();$('#ed').onchange=function(){dia0=$('#ed').value;tkc();};
 $('#x').onclick=function(){var d=$('#ed').value;if(!d)return;lg('exportó',d);save();msg='Archivo generado ('+exportar(d)+'). Revisa tus descargas.';vCie();};}
 /* ---- administración ---- */
 function vAdm(){var u=eU||{u:'',role:'vendedor',active:true};
@@ -376,7 +435,7 @@ if(r.mode==='all'?(!S.p.length&&!S.m.length):!r.mv.length)return setM('mb','No h
 if($('#dc').value.trim().toUpperCase()!=='BORRAR')return setM('mb','Para confirmar escribe la palabra BORRAR.');
 var d=doDelete();$('#dc').value='';cntDraw();cbtnDraw();dsumDraw();setM('ma','');setM('mb','Listo ✓ Se borró: '+d+'. Se descargó un respaldo antes de borrar: revisa tus descargas y guárdalo.');};}
 /* ---- plantilla e importación de hojas de cálculo ---- */
-var MH=['ID','Dispositivo','Viaje','Fecha registro','Hora','Usuario','Código','Producto','Tipo','Cantidad','Estado','Verificó','Cant. verificada','Nota verificación','Fecha alta','Hora alta','Dio de alta','Nota'];
+var MH=['ID','Dispositivo','Viaje','Fecha registro','Hora','Usuario','Código','Producto','Tipo','Cantidad','Estado','Verificó','Cant. verificada','Nota verificación','Fecha alta','Hora alta','Dio de alta','Nota','Ticket','Alerta'];
 function plantilla(){
 var I=[['INSTRUCCIONES — Plantilla de registro de inventario'],[''],
 ['HOJA «Productos» (alta de productos nuevos)'],
@@ -390,6 +449,8 @@ var I=[['INSTRUCCIONES — Plantilla de registro de inventario'],[''],
 ['• Fecha registro (AAAA-MM-DD) y Hora (HH:MM): si se dejan vacías se usa la fecha de hoy.'],
 ['• Estado (opcional): En espera de verificación, Verificada falta alta, Dada de alta, Rechazada (entradas); Sin verificar, Verificada (salidas). Vacío = entradas en espera y salidas sin verificar.'],
 ['• Viaje (opcional): número de viaje del transporte que trae o se lleva el producto (ej. V-1042). Agrupa los movimientos y se ve en la pestaña Viajes.'],
+['• Ticket (opcional, solo salidas): folio del ticket. Las salidas con el mismo folio se cuentan como un solo ticket (varios productos en una salida).'],
+['• Alerta (solo la llena la app al exportar): «SALIDA EN NEGATIVO» marca salidas registradas sin existencia suficiente. Puedes dejarla vacía.'],
 ['• ID: déjalo vacío al llenar a mano. Los archivos que exporta la app ya traen ID, así que importar dos veces el mismo archivo no duplica nada.'],
 [''],
 ['GENERAL'],
@@ -397,9 +458,9 @@ var I=[['INSTRUCCIONES — Plantilla de registro de inventario'],[''],
 ['• Los Excel que exporta la app al cierre del día se pueden importar directamente en otro dispositivo (Importar → elegir archivo).'],
 ['• Solo el administrador puede importar.']];
 var P=[['Código','Producto','Unidad','Stock mínimo','Existencia inicial','Viaje'],['EJEMPLO-001','Tornillo 1/4"','pza',10,100,'V-1001'],['EJEMPLO-002','Cable calibre 12','m',50,300,'V-1002']];
-var M=[MH,['','Caja 1','V-1001','2026-01-15','09:30','ana','EJEMPLO-001','Tornillo 1/4"','Salida',5,'','','','','','','','Venta mostrador'],['','Bodega','V-2001','2026-01-15','10:15','beto','EJEMPLO-002','Cable calibre 12','Entrada',100,'En espera de verificación','','','','','','','Proveedor Eléctrica SA']];
+var M=[MH,['','Caja 1','V-1001','2026-01-15','09:30','ana','EJEMPLO-001','Tornillo 1/4"','Salida',5,'','','','','','','','Venta mostrador','T-20260115-001',''],['','Bodega','V-2001','2026-01-15','10:15','beto','EJEMPLO-002','Cable calibre 12','Entrada',100,'En espera de verificación','','','','','','','Proveedor Eléctrica SA','','']];
 var wb=XLSX.utils.book_new(),a=XLSX.utils.aoa_to_sheet(I),b=XLSX.utils.aoa_to_sheet(P),c=XLSX.utils.aoa_to_sheet(M);
-a['!cols']=[{wch:140}];b['!cols']=[14,28,9,13,17,12].map(function(w){return{wch:w};});c['!cols']=[10,12,10,13,7,10,13,26,9,9,24,10,14,18,11,9,12,26].map(function(w){return{wch:w};});
+a['!cols']=[{wch:140}];b['!cols']=[14,28,9,13,17,12].map(function(w){return{wch:w};});c['!cols']=[10,12,10,13,7,10,13,26,9,9,24,10,14,18,11,9,12,26,16,34].map(function(w){return{wch:w};});
 XLSX.utils.book_append_sheet(wb,a,'Instrucciones');XLSX.utils.book_append_sheet(wb,b,'Productos');XLSX.utils.book_append_sheet(wb,c,'Movimientos');
 dl('plantilla_inventario.xlsx',XLSX.write(wb,{type:'array',bookType:'xlsx'}),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');}
 function nk(s){return String(s==null?'':s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();}
@@ -442,7 +503,7 @@ var mid=sv(r['id']);if(!mid){var key=[ds,day,tm,us,nk(cod),nk(nom),k,qn,nk(r['vi
 var es=nk(r['estado']),st;
 if(k==='in')st=es.indexOf('espera')>-1?'esp':es.indexOf('rechaz')>-1?'rech':es.indexOf('falta alta')>-1?'ver':es.indexOf('alta')>-1?'alta':es.indexOf('verificada')>-1?'ver':'esp';
 else st=es.indexOf('sin verificar')>-1?'reg':es.indexOf('verific')>-1?'ver':'reg';
-var mv={id:mid,p:p.id,k:k,q:qn,t:t,n:nota,u:us,dv:ds||'importado',st:st},rj=nota.indexOf(' | Rechazo: '),vjv=sv(r['viaje']);if(vjv)mv.vj=vjv;
+var mv={id:mid,p:p.id,k:k,q:qn,t:t,n:nota,u:us,dv:ds||'importado',st:st},rj=nota.indexOf(' | Rechazo: '),vjv=sv(r['viaje']),tkv=sv(r['ticket']);if(vjv)mv.vj=vjv;if(tkv&&k==='out')mv.tk=tkv.slice(0,40);if(k==='out'&&/negativ/i.test(sv(r['alerta'])))mv.ng=1;
 if(rj>-1){mv.n=nota.slice(0,rj);mv.rn=nota.slice(rj+12);}
 var vu=sv(r['verifico']);if(vu){mv.vu=vu;var vq=num(r['cant verificada']);mv.vq=isNaN(vq)?qn:vq;mv.vn=sv(r['nota verificacion']);mv.vt=t;}
 if(st==='alta'||st==='rech'){var da=toDay(r['fecha alta']),ta=da?new Date(da+'T'+(toTime(r['hora alta'])||'00:00')+':00').getTime():t;mv.ta=ta;mv.au=sv(r['dio de alta']);if(st==='alta'&&!mv.vu){mv.vu=mv.au;mv.vq=qn;mv.vt=ta;}}

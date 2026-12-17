@@ -66,3 +66,17 @@ Un respaldo se restaura en Admin.
 ## Salidas del checador y productos nuevos en viajes
 - **Checador y salidas:** en Movimiento y en Viajes, el checador puede registrar entradas y salidas. Sus salidas quedan **verificadas al momento** y descuentan del inventario sin pasar por el administrador. Las salidas del vendedor siguen quedando por verificar.
 - **Producto que no existe (pestaña Viajes, entradas):** botón «El producto no existe: registrarlo como nuevo» (nombre, código opcional, unidad y cantidad). Si lo registra un checador, el producto queda **pendiente de alta** (etiqueta 🆕 en Existencias y en Verificar) y la entrada queda en espera. El administrador lo verifica y, al dar de alta la entrada, el producto queda aprobado. Si la entrada se rechaza y no hay más movimientos, el producto nuevo se descarta. Si el producto ya existe (mismo nombre o código), se usa el existente.
+
+## Tickets de salida (varios productos en una salida)
+- En **Movimiento → Salida** se arma un **ticket**: elige producto, cantidad y viaje, toca «Agregar al ticket» y repite con los demás productos. Al final, «Registrar ticket» guarda todo junto con un folio (ej. `CAJA-20261216-001`) y una sola nota (cliente, factura…). El producto/cantidad que quede escrito se agrega solo al registrar.
+- **Conteo diario:** Movimiento muestra «Tickets de salida de hoy»; en **Exportar** aparece el conteo del día elegido, y el Excel trae la hoja **Tickets** (folio, hora, usuario, líneas, unidades, viajes, estado) con el total, además de la columna **Ticket** en Movimientos.
+- Un registro en la pestaña Viajes de tipo salida también cuenta como un ticket. La columna Ticket de la plantilla/importación es opcional: salidas con el mismo folio cuentan como un solo ticket.
+
+## Viajes según el producto
+Al elegir un producto en Movimiento, solo se muestran los **viajes de ese producto** (según lo registrado y lo importado de la hoja de cálculo): en salidas, con cuánto queda de cada viaje; en entradas, lo recibido. Si el producto tiene un solo viaje, se rellena solo. Sin producto elegido no se muestra ninguno; el viaje siempre se puede escribir a mano.
+
+## Salidas en negativo
+- Ya no se bloquea una salida cuando el stock es 0 o insuficiente: se registra (en tickets de Movimiento y en salidas de Viajes) y queda marcada como **salida en negativo**. Antes de registrar, la línea del ticket muestra «⚠ Saldrá en negativo (hay N)».
+- En la app: Existencias muestra «⚠ NEGATIVO: faltan N» en el producto; Historial y Verificar marcan la salida.
+- En el Excel del día: filas en **rojo** en Existencias (productos con final negativo; en amarillo si hubo salida en negativo pero ya cerró en positivo), en Movimientos (con la columna **Alerta**) y en Tickets; además, la hoja **Negativos** resume por producto cuántas unidades salieron sin existencia, con sus viajes y tickets.
+- Cuando se da de alta una entrada, el stock se recupera solo y el producto deja de aparecer en negativo.
